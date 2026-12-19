@@ -1,7 +1,7 @@
 ﻿using System.Threading;
 using System.Windows;
 
-namespace OledShield;
+namespace Proled;
 
 public partial class App : System.Windows.Application
 {
@@ -13,7 +13,7 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         var createdNew = false;
-        _singleInstanceMutex = new Mutex(true, @"Global\OledShield.SingleInstance", out createdNew);
+        _singleInstanceMutex = new Mutex(true, @"Global\Proled.SingleInstance", out createdNew);
         if (!createdNew)
         {
             Shutdown();

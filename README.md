@@ -1,4 +1,4 @@
-# OledShield
+# Proled
 
 A small Windows tray app for OLED burn-in protection.
 
@@ -23,4 +23,4 @@ Requires the .NET 8 SDK.
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 ```
 
-Then run `publish\OledShield.exe`. It lives in the tray — no window opens.
+Then run `publish\Proled.exe`. It lives in the tray — no window opens.

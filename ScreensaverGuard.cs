@@ -1,6 +1,6 @@
 using Microsoft.Win32;
 
-namespace OledShield;
+namespace Proled;
 
 /// <summary>
 /// Turns the screensaver off while the shield is up and restores the

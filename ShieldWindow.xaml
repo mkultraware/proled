@@ -1,4 +1,4 @@
-<Window x:Class="OledShield.ShieldWindow"
+<Window x:Class="Proled.ShieldWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="DisplaySaver"

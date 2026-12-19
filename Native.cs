@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace OledShield;
+namespace Proled;
 
 internal static class Native
 {

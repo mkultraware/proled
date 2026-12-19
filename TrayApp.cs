@@ -5,11 +5,11 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-namespace OledShield;
+namespace Proled;
 
 internal sealed class TrayApp : IDisposable
 {
-    private const string SettingsKeyPath = @"Software\OledShield";
+    private const string SettingsKeyPath = @"Software\Proled";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     private readonly Forms.NotifyIcon _icon;
@@ -83,7 +83,7 @@ internal sealed class TrayApp : IDisposable
         _icon = new Forms.NotifyIcon
         {
             Icon = LoadIcon(),
-            Text = "OledShield",
+            Text = "Proled",
             ContextMenuStrip = _menu,
             Visible = true,
         };
@@ -209,11 +209,11 @@ internal sealed class TrayApp : IDisposable
         if (key is null) return;
         if (enable)
         {
-            key.SetValue("OledShield", $"\"{System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName}\"", RegistryValueKind.String);
+            key.SetValue("Proled", $"\"{System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName}\"", RegistryValueKind.String);
         }
         else
         {
-            key.DeleteValue("OledShield", throwOnMissingValue: false);
+            key.DeleteValue("Proled", throwOnMissingValue: false);
         }
         _startWithWindowsItem.Checked = enable;
     }
@@ -221,18 +221,18 @@ internal sealed class TrayApp : IDisposable
     private static bool IsStartWithWindows()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-        return key?.GetValue("OledShield") is not null;
+        return key?.GetValue("Proled") is not null;
     }
 
     private static void ShowAbout() =>
         System.Windows.MessageBox.Show(
-            "OledShield\n\n" +
+            "Proled\n\n" +
             "DisplaySaver covers the selected monitor with static black. " +
             "No mouse jiggle and no keep-alive, so Windows still powers the " +
             "display off after its idle timeout.\n\n" +
             "Move the mouse or press a key to dismiss.\n\n" +
             "Screensaver suppression (if enabled) is restored when the shield closes.",
-            "OledShield",
+            "Proled",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
 
@@ -287,7 +287,7 @@ internal sealed class TrayApp : IDisposable
     {
         try
         {
-            using var stream = typeof(TrayApp).Assembly.GetManifestResourceStream("OledShield.app.ico");
+            using var stream = typeof(TrayApp).Assembly.GetManifestResourceStream("Proled.app.ico");
             if (stream is not null) return new Icon(stream);
         }
         catch { /* fall through to file / fallback */ }

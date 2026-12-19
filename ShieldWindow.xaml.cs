@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using Forms = System.Windows.Forms;
 
-namespace OledShield;
+namespace Proled;
 
 public partial class ShieldWindow : Window
 {

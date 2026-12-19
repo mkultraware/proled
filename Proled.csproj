@@ -8,8 +8,8 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <AssemblyTitle>OledShield</AssemblyTitle>
-    <Product>OledShield</Product>
+    <AssemblyTitle>Proled</AssemblyTitle>
+    <Product>Proled</Product>
   </PropertyGroup>
 
   <ItemGroup>
