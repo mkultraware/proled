@@ -1,5 +1,7 @@
 # Proled
 
+![Proled](PROLED%20Readme%20image.jpeg)
+
 A small Windows tray app for OLED burn-in protection.
 
 Right-click the tray icon and choose **DisplaySaver** to cover the selected
