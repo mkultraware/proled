@@ -25,8 +25,12 @@ internal sealed class TrayApp : IDisposable
     private bool _shieldActive;
     private bool _suppressScreensaver;
     private DateTime _shownAtUtc;
-    private uint _baselineTick;
+    private Native.POINT _baselineCursor;
     private bool _baselineSet;
+    private IntPtr _keyboardHook;
+    private IntPtr _mouseHook;
+    private readonly Native.LowLevelHookProc _keyboardHookProc;
+    private readonly Native.LowLevelHookProc _mouseHookProc;
     private bool _disposed;
 
     public event Action? ExitRequested;
@@ -94,6 +98,8 @@ internal sealed class TrayApp : IDisposable
             Interval = TimeSpan.FromMilliseconds(200),
         };
         _pollTimer.Tick += (_, _) => PollInput();
+        _keyboardHookProc = KeyboardHookProc;
+        _mouseHookProc = MouseHookProc;
     }
 
     public void Dispose()
@@ -127,6 +133,7 @@ internal sealed class TrayApp : IDisposable
         _shownAtUtc = DateTime.UtcNow;
         _baselineSet = false;
         if (_suppressScreensaver) _screensaverGuard.Enter();
+        InstallHooks();
         _pollTimer.Start();
         _displaySaverItem.Checked = true;
     }
@@ -135,6 +142,7 @@ internal sealed class TrayApp : IDisposable
     {
         if (!_shieldActive) return;
         _pollTimer.Stop();
+        UninstallHooks();
         _shield?.Hide();
         _screensaverGuard.Exit();
         _shieldActive = false;
@@ -142,18 +150,63 @@ internal sealed class TrayApp : IDisposable
     }
 
     // No keep-alive, no input synthesis: Windows idle timeout still powers
-    // the display off. Any real input after a grace period dismisses us.
+    // the display off. Dismissal needs deliberate input only: a key press or
+    // click (hooks), or a mouse move beyond 30px from where the cursor was
+    // when the shield settled. A 1px drift / stray input tick must not end
+    // the shield (that was the bug: GetLastInputInfo tick changed on any
+    // single-pixel move).
     private void PollInput()
     {
         if (DateTime.UtcNow - _shownAtUtc < TimeSpan.FromSeconds(1.5)) return;
-        uint tick = Native.GetLastInputTick();
+        if (!Native.GetCursorPos(out var cursor)) return;
         if (!_baselineSet)
         {
-            _baselineTick = tick;
+            _baselineCursor = cursor;
             _baselineSet = true;
             return;
         }
-        if (tick != _baselineTick) HideShield();
+        long dx = cursor.X - _baselineCursor.X;
+        long dy = cursor.Y - _baselineCursor.Y;
+        if (dx * dx + dy * dy > 30L * 30L)
+        {
+            HideShield();
+            return;
+        }
+        _shield?.Reassert();
+    }
+
+    private void InstallHooks()
+    {
+        var module = Native.GetModuleHandle(null);
+        _keyboardHook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, _keyboardHookProc, module, 0);
+        _mouseHook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, _mouseHookProc, module, 0);
+    }
+
+    private void UninstallHooks()
+    {
+        if (_keyboardHook != IntPtr.Zero) { Native.UnhookWindowsHookEx(_keyboardHook); _keyboardHook = IntPtr.Zero; }
+        if (_mouseHook != IntPtr.Zero) { Native.UnhookWindowsHookEx(_mouseHook); _mouseHook = IntPtr.Zero; }
+    }
+
+    private IntPtr KeyboardHookProc(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && (wParam == Native.WM_KEYDOWN || wParam == Native.WM_SYSKEYDOWN))
+            DismissFromHook();
+        return Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+    }
+
+    private IntPtr MouseHookProc(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && wParam is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN
+            or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN)
+            DismissFromHook();
+        return Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+    }
+
+    private void DismissFromHook()
+    {
+        if (!_shieldActive || DateTime.UtcNow - _shownAtUtc < TimeSpan.FromSeconds(1.5)) return;
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() => { if (_shieldActive) HideShield(); });
     }
 
     private void SelectMonitor(Forms.Screen screen)
