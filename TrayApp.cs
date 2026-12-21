@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -25,6 +26,8 @@ internal sealed class TrayApp : IDisposable
     private bool _shieldActive;
     private bool _suppressScreensaver;
     private DateTime _shownAtUtc;
+    private DateTime? _lastPollUtc;
+    private readonly Dispatcher _uiDispatcher;
     private Native.POINT _baselineCursor;
     private bool _baselineSet;
     private IntPtr _keyboardHook;
@@ -100,6 +103,7 @@ internal sealed class TrayApp : IDisposable
         _pollTimer.Tick += (_, _) => PollInput();
         _keyboardHookProc = KeyboardHookProc;
         _mouseHookProc = MouseHookProc;
+        _uiDispatcher = Dispatcher.CurrentDispatcher;
     }
 
     public void Dispose()
@@ -131,6 +135,7 @@ internal sealed class TrayApp : IDisposable
 
         _shieldActive = true;
         _shownAtUtc = DateTime.UtcNow;
+        _lastPollUtc = DateTime.UtcNow;
         _baselineSet = false;
         if (_suppressScreensaver) _screensaverGuard.Enter();
         InstallHooks();
@@ -155,9 +160,23 @@ internal sealed class TrayApp : IDisposable
     // when the shield settled. A 1px drift / stray input tick must not end
     // the shield (that was the bug: GetLastInputInfo tick changed on any
     // single-pixel move).
+    private void ReArm()
+    {
+        // Wake / stall: the first input after the display or the message
+        // pump was asleep must not dismiss the shield — it only wakes it.
+        // Reset the grace period and cursor baseline, then let the next
+        // deliberate input dismiss.
+        _shownAtUtc = DateTime.UtcNow;
+        _baselineSet = false;
+    }
+
     private void PollInput()
     {
-        if (DateTime.UtcNow - _shownAtUtc < TimeSpan.FromSeconds(1.5)) return;
+        var now = DateTime.UtcNow;
+        bool stalled = _lastPollUtc.HasValue && now - _lastPollUtc.Value > TimeSpan.FromSeconds(2.5);
+        _lastPollUtc = now;
+        if (stalled) ReArm();
+        if (now - _shownAtUtc < TimeSpan.FromSeconds(1.5)) return;
         if (!Native.GetCursorPos(out var cursor)) return;
         if (!_baselineSet)
         {
@@ -190,10 +209,22 @@ internal sealed class TrayApp : IDisposable
 
     private IntPtr KeyboardHookProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        if (nCode >= 0 && (wParam == Native.WM_KEYDOWN || wParam == Native.WM_SYSKEYDOWN))
-            DismissFromHook();
+        if (nCode >= 0 && (wParam == Native.WM_KEYDOWN || wParam == Native.WM_SYSKEYDOWN)
+            && lParam != IntPtr.Zero)
+        {
+            var hook = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
+            if (!IsTrivialKey((int)hook.VkCode)) DismissFromHook();
+        }
         return Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
     }
+
+    private static bool IsTrivialKey(int vkCode) => vkCode is
+        Native.VK_SHIFT or Native.VK_CONTROL or Native.VK_MENU
+        or Native.VK_CAPITAL or Native.VK_NUMLOCK or Native.VK_SCROLL
+        or Native.VK_LSHIFT or Native.VK_RSHIFT
+        or Native.VK_LCONTROL or Native.VK_RCONTROL
+        or Native.VK_LMENU or Native.VK_RMENU
+        or Native.VK_LWIN or Native.VK_RWIN;
 
     private IntPtr MouseHookProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
@@ -205,8 +236,18 @@ internal sealed class TrayApp : IDisposable
 
     private void DismissFromHook()
     {
-        if (!_shieldActive || DateTime.UtcNow - _shownAtUtc < TimeSpan.FromSeconds(1.5)) return;
-        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() => { if (_shieldActive) HideShield(); });
+        if (!_shieldActive) return;
+        var now = DateTime.UtcNow;
+        // Input arriving after a poll stall is the wake gesture itself,
+        // not a dismissal: re-arm and wait for the next deliberate input.
+        if (_lastPollUtc.HasValue && now - _lastPollUtc.Value > TimeSpan.FromSeconds(2.5))
+        {
+            ReArm();
+            _lastPollUtc = now;
+            return;
+        }
+        if (now - _shownAtUtc < TimeSpan.FromSeconds(1.5)) return;
+        _uiDispatcher.BeginInvoke(() => { if (_shieldActive) HideShield(); });
     }
 
     private void SelectMonitor(Forms.Screen screen)
@@ -252,6 +293,7 @@ internal sealed class TrayApp : IDisposable
         _suppressScreensaver = !_suppressScreensaver;
         SaveSuppressScreensaver(_suppressScreensaver);
         _suppressItem.Checked = _suppressScreensaver;
+        if (_shieldActive && _suppressScreensaver) _screensaverGuard.Enter();
         if (!_suppressScreensaver) _screensaverGuard.Exit();
     }
 

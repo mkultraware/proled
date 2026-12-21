@@ -33,7 +33,10 @@ public partial class ShieldWindow : Window
     /// </summary>
     public void Reassert()
     {
-        if (_bounds is not null && IsVisible) Position();
+        // Position() uses SWP_SHOWWINDOW, so this also re-shows the window
+        // if a display sleep / screensaver hid it — gating on IsVisible
+        // would leave the monitor uncovered forever in that case.
+        if (_bounds is not null) Position();
     }
 
     private void Position()
